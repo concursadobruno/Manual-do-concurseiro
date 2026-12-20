@@ -151,9 +151,19 @@ textarea{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);
 .edf{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.edf input{flex:1;min-width:160px}.edf .btn{margin:0}
 .cdel{border:0;background:none;color:inherit;font-weight:800;cursor:pointer;font-size:1rem;padding:0 0 0 4px}
 .card.ed .tag{margin:4px 4px 0 0;padding:3px 10px}
+
+#login{position:fixed;inset:0;z-index:100;background:var(--bg);display:grid;place-items:center;padding:20px}#login[hidden]{display:none}
+#login form{width:min(380px,100%)}#login input{width:100%}
+.mr{display:flex;gap:6px;margin:5px 0;align-items:center}.mr input:not([type=color]){flex:1;min-width:0}.mr select{max-width:44%}
+input[type=color]{padding:0;width:42px;height:36px;cursor:pointer}
+.card.ed{max-height:420px;overflow:auto}
+h2 .edbtn{font-size:.8rem;margin-left:8px;vertical-align:middle}
 </style>
 </head>
 <body>
+<div id="login" hidden><form id="lf" class="card"><h1>Entrar</h1><p class="ds" id="lm">Acesse sua conta para sincronizar seus dados.</p>
+<label for="le">E-mail</label><input id="le" type="email" required autocomplete="username"><label for="lp">Senha</label><input id="lp" type="password" minlength="6" required autocomplete="current-password">
+<p><button class="btn" type="submit">Entrar</button><button class="btn o" type="button" id="lnew">Criar conta</button></p><button class="chip" type="button" id="lesq">Esqueci a senha</button></form></div>
 <div class="app"><aside><div class="brand"><b>Perito + CFO</b><span>PCERJ · CBMERJ</span></div>
 <nav role="tablist" id="tabs">
 <button role="tab" data-t="painel" aria-selected="true"><i>◧</i><span>Painel</span></button>
@@ -235,9 +245,14 @@ O tempo do cronograma segue esse peso: Mecânica ocupa metade das horas do PCERJ
 <button class="btn" id="perm">Ativar notificações</button><button class="btn o" id="teste">Testar aviso</button>
 <p id="stt" class="ds"></p>
 </div>
+<div class="card"><b>Notificações por e-mail</b><p class="ds" id="emt">Entre na sua conta para receber avisos por e-mail.</p>
+<label><input type="checkbox" id="em"> Receber avisos por e-mail</label>
+<select id="emm"><option value="blocos">Um e-mail a cada bloco</option><option value="dia">Um resumo por dia, na hora do primeiro bloco</option></select>
+<p><button class="btn o" id="sair" hidden>Sair da conta</button></p></div>
 </section>
 </main></div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 const S={
 ter:["Termodinâmica","Leis, propriedades, ciclos de potência e refrigeração","P"],
@@ -272,7 +287,7 @@ const DIAS=["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"];
 const BL=60,BR=10;
 const $=id=>document.getElementById(id);
 const ld=(k,d)=>{try{const v=localStorage.getItem(k);return v===null?d:v}catch(e){return d}};
-const sv=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const sv=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}try{nuvem()}catch(e){}};
 let modo=+ld("modo","6"),ini=ld("ini","08:00"),rev=ld("rev","21:00");
 const mm=t=>{const[a,b]=t.split(":");return +a*60+ +b};
 const hh=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
@@ -353,7 +368,7 @@ function renderStats(){
  const l=Object.entries(cnt).sort((a,b)=>b[1]-a[1]),mx=l.length?l[0][1]:1;
  const foc=ultimos(7).reduce((t,d)=>t+ +ld("foc:"+dk(d),"0"),0);
  $("stats").innerHTML=`<h2>Estatísticas · 7 dias</h2><div class="stats"><div class="stat"><b>${l.reduce((t,x)=>t+x[1],0)}h</b><span>blocos concluídos</span></div><div class="stat"><b>${Math.round(foc)}min</b><span>em sessões de foco</span></div><div class="stat"><b>${seq()}</b><span>dias seguidos</span></div></div>${chart()}
- <h2>Horas por matéria</h2><div class="card">${l.length?l.map(([k,v])=>`<div class="bar"><span>${S[k][0]}</span><i style="width:${v/mx*100}%;background:var(--${COR[S[k][2]]})"></i><span>${v}h</span></div>`).join(""):'<p class="ds">Marque blocos como concluídos na aba Hoje e eles aparecem aqui.</p>'}</div>`;
+ <h2>Horas por matéria</h2><div class="card">${l.length?l.map(([k,v])=>`<div class="bar"><span>${S[k][0]}</span><i style="width:${v/mx*100}%;background:${corDe(S[k][2])}"></i><span>${v}h</span></div>`).join(""):'<p class="ds">Marque blocos como concluídos na aba Hoje e eles aparecem aqui.</p>'}</div>`;
 }
 // timer de foco
 let pre=[50,10],T={f:"foco",rest:3000,dur:3000,run:false,end:0};
@@ -394,21 +409,6 @@ function arrastar(e){
  window.addEventListener("pointermove",move);window.addEventListener("pointerup",fim);window.addEventListener("pointercancel",fim);
  e.preventDefault();
 }
-function renderQuadro(){
- const q=qget(),tot=q.it.reduce((t,x)=>t+x.m,0);
- const pal=[["P","PCERJ"],["C","CFO"],["X","Comum aos dois"],["S","Simulado e revisão"]].map(([g,n])=>`<div class="pg"><small>${n}</small>${Object.keys(S).filter(k=>S[k][2]===g).map(k=>`<div class="pcx ${g}" data-k="${k}">${S[k][0]}</div>`).join("")}</div>`).join("");
- const itens=q.it.length?q.it.map((x,i)=>`<div class="qi ${S[x.k][2]}"><div><b>${S[x.k][0]}</b><input class="nt" data-i="${i}" placeholder="O que estudei (assunto)" value="${esc(x.n)}"></div><div class="mn"><button data-a="-" data-i="${i}" aria-label="Menos 15 minutos">−</button><span>${x.m}min</span><button data-a="+" data-i="${i}" aria-label="Mais 15 minutos">+</button></div><button class="rm" data-a="x" data-i="${i}" aria-label="Remover">×</button></div>`).join(""):'<p class="vz">Solte aqui o que você estudou hoje</p>';
- $("quadro").innerHTML=`<h2>Quadro do dia</h2><p class="ds">Arraste uma matéria para o quadro (ou toque nela). Ajuste o tempo e escreva o assunto estudado.</p>
- <div class="qg"><div class="pal">${pal}</div><div><div id="drop" class="drop">${itens}</div>
- <p class="ds"><b>${Math.floor(tot/60)}h${String(tot%60).padStart(2,"0")}</b> registradas hoje · <button class="chip" id="imp">Importar blocos concluídos</button></p></div></div>
- <label for="tx">Anotações do dia</label><textarea id="tx" rows="5" placeholder="Resumo, dúvidas, erros, o que revisar amanhã...">${esc(q.tx)}</textarea>`;
- $("quadro").querySelectorAll(".pcx").forEach(c=>c.addEventListener("pointerdown",arrastar));
- $("quadro").querySelectorAll(".nt").forEach(c=>c.oninput=()=>{const q=qget();q.it[+c.dataset.i].n=c.value;qset(q)});
- $("quadro").querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{const q=qget(),i=+b.dataset.i,a=b.dataset.a;
-  if(a==="x")q.it.splice(i,1);else q.it[i].m=Math.max(15,q.it[i].m+(a==="+"?15:-15));qset(q);renderQuadro()});
- $("tx").oninput=()=>{const q=qget();q.tx=$("tx").value;qset(q)};
- $("imp").onclick=()=>{const q=qget(),dia=new Date().getDay();feitos().forEach(i=>{const k=PLAN[dia][i];if(k)q.it.push({k,m:60,n:""})});qset(q);renderQuadro()};
-}
 
 let edit=false;
 const PLAN0=JSON.parse(JSON.stringify(PLAN));
@@ -417,22 +417,101 @@ try{const pl=JSON.parse(ld("plan","{}"));for(const d in pl)if(pl[d].every(k=>S[k
 const GR=[["P","PCERJ"],["C","CFO"],["X","Comum aos dois"],["S","Simulado e revisão"]];
 const savePlan=()=>{const o={};for(const d in PLAN)if(JSON.stringify(PLAN[d])!==JSON.stringify(PLAN0[d]))o[d]=PLAN[d];sv("plan",JSON.stringify(o))};
 const cust=()=>{try{return JSON.parse(ld("cust","[]"))}catch(e){return[]}};
-function sel(i,k){return`<select class="sel" data-i="${i}" aria-label="Matéria do bloco ${i+1}">`+GR.map(([g,n])=>`<optgroup label="${n}">`+Object.keys(S).filter(x=>S[x][2]===g).map(x=>`<option value="${x}"${x===k?" selected":""}>${esc(S[x][0])}</option>`).join("")+"</optgroup>").join("")+"</select>"}
-function painelEd(){return`<div class="card ed"><b>Minhas matérias</b><p class="ds">Troque a matéria de cada bloco nas listas acima; a mudança vale para toda ${DIAS[vd].toLowerCase()} e aparece também no Cronograma. Aqui você cria matérias novas.</p>
-<div class="edf"><input id="cn" placeholder="Nome da matéria" maxlength="40"><select id="cc"><option value="X">Comum</option><option value="P">PCERJ</option><option value="C">CFO</option></select><button class="btn" id="ca">Adicionar</button></div>
-${cust().map(([k,n,c])=>`<span class="tag ${c}">${esc(n)}<button class="cdel" data-k="${k}" aria-label="Excluir ${esc(n)}">×</button></span>`).join("")}
-<p><button class="btn o" id="rst">Restaurar ${DIAS[vd]} ao padrão</button></p></div>`}
+function sel(i,k){return`<select class="sel" data-i="${i}" aria-label="Matéria do bloco ${i+1}">`+GRs().map(([g,n])=>`<optgroup label="${n}">`+Object.keys(S).filter(x=>S[x][2]===g).map(x=>`<option value="${x}"${x===k?" selected":""}>${esc(S[x][0])}</option>`).join("")+"</optgroup>").join("")+"</select>"}
 function atualiza(){$("painel").dataset.s="";renderSemana();renderHoje(1);renderQuadro();renderPainel()}
+
+// ===== concursos e matérias editáveis =====
+const CATS={P:{n:"PCERJ",h:"var(--pc)"},C:{n:"CFO",h:"var(--cb)"},X:{n:"Comum aos dois",h:"var(--cm)"},S:{n:"Simulado e revisão",h:"var(--sm)"}};
+const BASE="PCXS",GRs=()=>Object.keys(CATS).map(k=>[k,CATS[k].n]);
+const corDe=c=>COR[c]?`var(--${COR[c]})`:(CATS[c]?CATS[c].h:"#777");
+let cx={n:{},c:[]},sov={};
+try{cx=Object.assign(cx,JSON.parse(ld("cx","{}")))}catch(e){}
+try{sov=JSON.parse(ld("sov","{}"))}catch(e){}
+cx.c.forEach(([k,n,h])=>{CATS[k]={n,h}});for(const k in cx.n)if(CATS[k])CATS[k].n=cx.n[k];
+const saveCx=()=>{cx.c=Object.keys(CATS).filter(k=>!BASE.includes(k)).map(k=>[k,CATS[k].n,CATS[k].h]);cx.n={};BASE.split("").forEach(k=>cx.n[k]=CATS[k].n);sv("cx",JSON.stringify(cx))};
+const saveSov=()=>sv("sov",JSON.stringify(sov));
+const setSov=(k,o)=>{sov[k]=Object.assign(sov[k]||{},o);saveSov()};
+function aplicaSov(){for(const k in sov){if(!S[k])continue;const o=sov[k];if(o.x)delete S[k];else{if(o.n)S[k][0]=o.n;if(o.c)S[k][2]=o.c}}
+ for(const k in S)if(!CATS[S[k][2]])S[k][2]="X";
+ for(const d in PLAN){PLAN[d]=PLAN[d].map(v=>S[v]?v:"rev");PLAN0[d]=PLAN0[d].map(v=>S[v]?v:"rev")}}
+function dynCss(){let t="";for(const k in CATS){if(BASE.includes(k))continue;const h=CATS[k].h;t+=`.${k}{border-color:${h}}.tag.${k}{color:${h}}td.${k}{border-left:5px solid ${h};background:color-mix(in srgb,${h} 12%,var(--card))}`}
+ let st=$("dyn");if(!st){st=document.createElement("style");st.id="dyn";document.head.appendChild(st)}st.textContent=t}
+aplicaSov();dynCss();
+let qed=false,qf="*";
+const optC=sel=>Object.keys(CATS).map(g=>`<option value="${g}"${g===sel?" selected":""}>${esc(CATS[g].n)}</option>`).join("");
+function gerente(){
+ const ct=Object.keys(CATS).map(k=>`<div class="mr"><input class="cn" data-k="${k}" value="${esc(CATS[k].n)}" aria-label="Nome do concurso">${BASE.includes(k)?"":`<input type="color" class="cc" data-k="${k}" value="${CATS[k].h}" aria-label="Cor"><button class="rm" data-cd="${k}" aria-label="Excluir concurso">×</button>`}</div>`).join("");
+ const mt=Object.keys(S).map(k=>`<div class="mr"><input class="sn" data-k="${k}" value="${esc(S[k][0])}" aria-label="Nome da matéria"><select class="sc" data-k="${k}" aria-label="Concurso">${optC(S[k][2])}</select>${k==="rev"?"":`<button class="rm" data-sd="${k}" aria-label="Excluir matéria">×</button>`}</div>`).join("");
+ return`<div class="card ed"><b>Concursos</b>${ct}<div class="edf"><input id="nc" placeholder="Novo concurso (ex.: PM-RJ)" maxlength="40"><input type="color" id="ncc" value="#2e7d4f" aria-label="Cor"><button class="btn" id="nca">Adicionar concurso</button></div>
+ <b>Matérias</b>${mt}<div class="edf"><input id="ns" placeholder="Nova matéria" maxlength="40"><select id="nsc">${optC("X")}</select><button class="btn" id="nsa">Adicionar matéria</button></div></div>`}
+function renderQuadro(){
+ let q=qget();if(q.it.some(x=>!S[x.k])){q.it=q.it.filter(x=>S[x.k]);qset(q)}
+ const tot=q.it.reduce((t,x)=>t+x.m,0),ct=Object.keys(CATS);if(qf!=="*"&&!CATS[qf])qf="*";
+ const pal=ct.filter(g=>qf==="*"||g===qf).map(g=>{const l=Object.keys(S).filter(k=>S[k][2]===g);return l.length?`<div class="pg"><small>${esc(CATS[g].n)}</small>${l.map(k=>`<div class="pcx ${g}" data-k="${k}">${esc(S[k][0])}</div>`).join("")}</div>`:""}).join("");
+ const fl='<div class="chips"><button class="chip'+(qf==="*"?" on":"")+'" data-f="*">Todos</button>'+ct.map(g=>`<button class="chip${qf===g?" on":""}" data-f="${g}">${esc(CATS[g].n)}</button>`).join("")+"</div>";
+ const itens=q.it.length?q.it.map((x,i)=>`<div class="qi ${S[x.k][2]}"><div><b>${esc(S[x.k][0])}</b><input class="nt" data-i="${i}" placeholder="O que estudei (assunto)" value="${esc(x.n)}"></div><div class="mn"><button data-a="-" data-i="${i}" aria-label="Menos 15 minutos">−</button><span>${x.m}min</span><button data-a="+" data-i="${i}" aria-label="Mais 15 minutos">+</button></div><button class="rm" data-a="x" data-i="${i}" aria-label="Remover">×</button></div>`).join(""):'<p class="vz">Solte aqui o que você estudou hoje</p>';
+ $("quadro").innerHTML=`<h2>Quadro do dia<button class="edbtn" id="qe">${qed?"✔ Concluir":"✎ Gerenciar matérias e concursos"}</button></h2>${qed?gerente():""}
+ <p class="ds">Arraste uma matéria para o quadro (ou toque nela). Ajuste o tempo e escreva o assunto estudado.</p>${fl}
+ <div class="qg"><div class="pal">${pal}</div><div><div id="drop" class="drop">${itens}</div>
+ <p class="ds"><b>${Math.floor(tot/60)}h${String(tot%60).padStart(2,"0")}</b> registradas hoje · <button class="chip" id="imp">Importar blocos concluídos</button></p></div></div>
+ <label for="tx">Anotações do dia</label><textarea id="tx" rows="5" placeholder="Resumo, dúvidas, erros, o que revisar amanhã...">${esc(q.tx)}</textarea>`;
+ const Q=$("quadro"),all=(a,f)=>Q.querySelectorAll(a).forEach(f);
+ all(".pcx",c=>c.addEventListener("pointerdown",arrastar));
+ all("[data-f]",c=>c.onclick=()=>{qf=c.dataset.f;renderQuadro()});
+ all(".nt",c=>c.oninput=()=>{const q=qget();q.it[+c.dataset.i].n=c.value;qset(q)});
+ all("[data-a]",b=>b.onclick=()=>{const q=qget(),i=+b.dataset.i,a=b.dataset.a;if(a==="x")q.it.splice(i,1);else q.it[i].m=Math.max(15,q.it[i].m+(a==="+"?15:-15));qset(q);renderQuadro()});
+ $("tx").oninput=()=>{const q=qget();q.tx=$("tx").value;qset(q)};
+ $("imp").onclick=()=>{const q=qget(),dia=new Date().getDay();feitos().forEach(i=>{const k=PLAN[dia][i];if(k)q.it.push({k,m:60,n:""})});qset(q);renderQuadro()};
+ $("qe").onclick=()=>{qed=!qed;renderQuadro()};
+ all(".cn",c=>c.onchange=()=>{if(c.value.trim()){CATS[c.dataset.k].n=c.value.trim();saveCx()}atualiza()});
+ all(".cc",c=>c.onchange=()=>{CATS[c.dataset.k].h=c.value;saveCx();dynCss();atualiza()});
+ all("[data-cd]",b=>b.onclick=()=>{const k=b.dataset.cd;for(const m in S)if(S[m][2]===k){S[m][2]="X";setSov(m,{c:"X"})}delete CATS[k];saveCx();dynCss();atualiza()});
+ all(".sn",c=>c.onchange=()=>{const v=c.value.trim();if(v){S[c.dataset.k][0]=v;setSov(c.dataset.k,{n:v})}atualiza()});
+ all(".sc",c=>c.onchange=()=>{S[c.dataset.k][2]=c.value;setSov(c.dataset.k,{c:c.value});atualiza()});
+ all("[data-sd]",b=>b.onclick=()=>{const k=b.dataset.sd;setSov(k,{x:1});delete S[k];aplicaSov();savePlan();atualiza()});
+ const nca=$("nca");if(nca){
+  nca.onclick=()=>{const n=$("nc").value.trim();if(!n)return;const k="k"+Date.now();CATS[k]={n,h:$("ncc").value};saveCx();dynCss();qf=k;atualiza()};
+  $("nsa").onclick=()=>{const n=$("ns").value.trim();if(!n)return;const k="u"+Date.now(),c=$("nsc").value,l=cust();l.push([k,n,c]);sv("cust",JSON.stringify(l));S[k]=[n,"Matéria personalizada",c];atualiza()}}
+}
+function painelEd(){return`<div class="card ed"><p class="ds">Troque a matéria de cada bloco nas listas acima; vale para toda ${DIAS[vd].toLowerCase()}. Para criar ou renomear matérias e concursos, use "Gerenciar" no Quadro do dia, logo abaixo.</p><p><button class="btn o" id="rst">Restaurar ${DIAS[vd]} ao padrão</button></p></div>`}
 function ligaEd(){
  const b=$("ed");if(b)b.onclick=()=>{edit=!edit;renderHoje(1)};
  $("hl").querySelectorAll(".sel").forEach(x=>x.onchange=()=>{PLAN[vd][+x.dataset.i]=x.value;savePlan();atualiza()});
- const ca=$("ca");if(!ca)return;
- ca.onclick=()=>{const n=$("cn").value.trim();if(!n)return;const l=cust(),k="u"+Date.now();l.push([k,n,$("cc").value]);sv("cust",JSON.stringify(l));S[k]=[n,"Matéria personalizada",$("cc").value];atualiza()};
- $("hl").querySelectorAll(".cdel").forEach(x=>x.onclick=()=>{const k=x.dataset.k;sv("cust",JSON.stringify(cust().filter(c=>c[0]!==k)));delete S[k];
-  for(const d in PLAN)PLAN[d]=PLAN[d].map(v=>v===k?"rev":v);savePlan();const q=qget();q.it=q.it.filter(i=>i.k!==k);qset(q);atualiza()});
- $("rst").onclick=()=>{PLAN[vd]=[...PLAN0[vd]];savePlan();atualiza()};
+ const r=$("rst");if(r)r.onclick=()=>{PLAN[vd]=[...PLAN0[vd]];savePlan();atualiza()};
 }
-renderHoje();renderSemana();status();renderStats();pintaFoco();renderQuadro();setInterval(tick,20000);setInterval(sec,1000);
+// ===== login e sincronização (Supabase) =====
+const CFG={url:"",key:""}; // preencha com os dados do seu projeto (veja configurar-login-email.md)
+const WL=/^(modo|ini|rev|plan|cust|cx|sov|ok:|dia:|foc:)/;
+const chaves=()=>Object.keys(localStorage).filter(k=>WL.test(k));
+const agenda=()=>[0,1,2,3,4,5,6].map(d=>blocos(d).map(b=>[b.s,S[b.k][0]]));
+let sbc=null,usr=null,nuv=0;
+function nuvem(){if(!usr)return;clearTimeout(nuv);nuv=setTimeout(empurra,2500)}
+async function empurra(){if(!usr)return;const blob={};chaves().forEach(k=>blob[k]=localStorage.getItem(k));
+ await sbc.from("dados").upsert({user_id:usr.id,email:usr.email,blob,agenda:agenda(),tz:Intl.DateTimeFormat().resolvedOptions().timeZone,email_on:$("em").checked,modo_email:$("emm").value,atualizado:new Date().toISOString()})}
+const lmsg=t=>{$("lm").textContent=({"Invalid login credentials":"E-mail ou senha incorretos.","Email not confirmed":"Confirme seu e-mail antes de entrar."})[t]||t};
+async function entrou(u){usr=u;
+ const {data}=await sbc.from("dados").select("blob,email_on,modo_email").eq("user_id",u.id).maybeSingle();
+ if(data&&data.blob&&Object.keys(data.blob).length&&sessionStorage.getItem("sy")!==u.id){
+  chaves().forEach(k=>localStorage.removeItem(k));Object.entries(data.blob).forEach(([k,v])=>{if(WL.test(k))localStorage.setItem(k,v)});
+  sessionStorage.setItem("sy",u.id);location.reload();return}
+ sessionStorage.setItem("sy",u.id);$("login").hidden=true;
+ if(data){$("em").checked=!!data.email_on;$("emm").value=data.modo_email||"blocos"}
+ $("emt").textContent="Conta: "+u.email;$("sair").hidden=false;empurra()}
+async function iniciaNuvem(){
+ if(!CFG.url||!window.supabase){$("emt").textContent="Login e e-mail ainda não configurados neste site (veja configurar-login-email.md).";$("em").disabled=$("emm").disabled=true;return}
+ sbc=supabase.createClient(CFG.url,CFG.key);$("login").hidden=false;
+ const {data}=await sbc.auth.getSession();if(data.session)await entrou(data.session.user);
+ sbc.auth.onAuthStateChange((ev,ses)=>{
+  if(ev==="SIGNED_IN"&&ses&&!usr)setTimeout(()=>entrou(ses.user),0);
+  if(ev==="PASSWORD_RECOVERY")setTimeout(async()=>{const np=prompt("Digite a nova senha (mínimo 6 caracteres)");if(np){const r=await sbc.auth.updateUser({password:np});alert(r.error?r.error.message:"Senha alterada.")}},0)});
+ const cred=()=>({email:$("le").value,password:$("lp").value}),volta=location.href.split("#")[0];
+ $("lf").onsubmit=async e=>{e.preventDefault();lmsg("Entrando…");const r=await sbc.auth.signInWithPassword(cred());if(r.error)lmsg(r.error.message)};
+ $("lnew").onclick=async()=>{const r=await sbc.auth.signUp({...cred(),options:{emailRedirectTo:volta}});lmsg(r.error?r.error.message:"Conta criada. Confirme pelo e-mail que enviamos e depois entre.")};
+ $("lesq").onclick=async()=>{const r=await sbc.auth.resetPasswordForEmail($("le").value,{redirectTo:volta});lmsg(r.error?r.error.message:"Enviamos um link para redefinir a senha.")};
+ $("em").onchange=$("emm").onchange=nuvem;
+ $("sair").onclick=async()=>{await sbc.auth.signOut();chaves().forEach(k=>localStorage.removeItem(k));sessionStorage.removeItem("sy");location.reload()};
+}
+renderHoje();renderSemana();status();renderStats();pintaFoco();renderQuadro();setInterval(tick,20000);setInterval(sec,1000);iniciaNuvem();
 </script>
 </body>
 </html>
