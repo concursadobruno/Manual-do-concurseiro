@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>Cronograma · Perito PCERJ + CFO CBMERJ</title>
+<title>Cronograma do Concurseiro</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
@@ -480,7 +480,7 @@ function ligaEd(){
  const r=$("rst");if(r)r.onclick=()=>{PLAN[vd]=[...PLAN0[vd]];savePlan();atualiza()};
 }
 // ===== login e sincronização (Supabase) =====
-const CFG={url:"",key:""}; // preencha com os dados do seu projeto (veja configurar-login-email.md)
+const CFG={url:"sb_publishable_Fcj2rOYBVX9LajHvHHlIyA_jy_nVxaY",key:""}; // preencha com os dados do seu projeto (veja configurar-login-email.md)
 const WL=/^(modo|ini|rev|plan|cust|cx|sov|ok:|dia:|foc:)/;
 const chaves=()=>Object.keys(localStorage).filter(k=>WL.test(k));
 const agenda=()=>[0,1,2,3,4,5,6].map(d=>blocos(d).map(b=>[b.s,S[b.k][0]]));
